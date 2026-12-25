@@ -31,7 +31,7 @@ services:
     build: ./backend
     restart: unless-stopped
     env_file:
-      - .env
+      - ./backend/.env
     environment:
       NODE_ENV: production
       PORT: 8081
@@ -55,7 +55,7 @@ services:
     restart: unless-stopped
     command: ["node", "workers/emailWorker.js"]
     env_file:
-     ./backend/.env
+      - ./backend/.env
     environment:
       NODE_ENV: production
       REDIS_HOST: redis
