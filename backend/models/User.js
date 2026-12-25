@@ -1,45 +1,48 @@
+
 const pool = require("../pool");
 
 exports.createUser = async ({
-  username,
+  storename,
+  firstname,
+  lastname,
   email,
   password,
-  phone,
+  avatar,
+  description,
 }) => {
   const result = await pool.query(
     `
     INSERT INTO users (
-      username,
+      storename,
+      firstname,
+      lastname,
       email,
       password,
-      phone,
+      emailverified,
       avatar,
-      email_verified,
-      phone_verified,
-      onboarding_completed
+      description
     )
-    VALUES (
-      $1,
-      $2,
-      $3,
-      $4,
-      NULL,
-      FALSE,
-      FALSE,
-      FALSE
-    )
+    VALUES ($1, $2, $3, $4, $5, FALSE, $6, $7)
     RETURNING
       id,
-      username,
+      storename,
+      firstname,
+      lastname,
       email,
-      phone,
+      emailverified,
       avatar,
-      email_verified,
-      phone_verified,
-      onboarding_completed,
+      description,
       created_at
     `,
-    [username, email, password, phone]
+    [
+      storename,
+      firstname,
+      lastname,
+      email,
+      password,
+      avatar ?? null,
+      description ?? null,
+    ]
   );
 
   return result.rows[0];
@@ -53,32 +56,6 @@ exports.findUserByEmail = async (email) => {
     WHERE email = $1
     `,
     [email]
-  );
-
-  return result.rows[0];
-};
-
-exports.findUserByPhone = async (phone) => {
-  const result = await pool.query(
-    `
-    SELECT *
-    FROM users
-    WHERE phone = $1
-    `,
-    [phone]
-  );
-
-  return result.rows[0];
-};
-
-exports.findUserByUsername = async (username) => {
-  const result = await pool.query(
-    `
-    SELECT *
-    FROM users
-    WHERE username = $1
-    `,
-    [username]
   );
 
   return result.rows[0];
@@ -102,13 +79,13 @@ exports.getUser = async (id) => {
     `
     SELECT
       id,
-      username,
+      storename,
+      firstname,
+      lastname,
       email,
-      phone,
+      emailverified,
       avatar,
-      email_verified,
-      phone_verified,
-      onboarding_completed,
+      description,
       created_at
     FROM users
     WHERE id = $1
@@ -124,13 +101,13 @@ exports.getAllUsers = async () => {
     `
     SELECT
       id,
-      username,
+      storename,
+      firstname,
+      lastname,
       email,
-      phone,
+      emailverified,
       avatar,
-      email_verified,
-      phone_verified,
-      onboarding_completed,
+      description,
       created_at
     FROM users
     ORDER BY created_at DESC
@@ -143,31 +120,42 @@ exports.getAllUsers = async () => {
 exports.updateUser = async (
   id,
   {
-    username,
+    storename,
+    firstname,
+    lastname,
     avatar,
-    phone,
+    description,
   }
 ) => {
   const result = await pool.query(
     `
     UPDATE users
     SET
-      username = COALESCE($1, username),
-      avatar = COALESCE($2, avatar),
-      phone = COALESCE($3, phone)
-    WHERE id = $4
+      storename = COALESCE($1, storename),
+      firstname = COALESCE($2, firstname),
+      lastname = COALESCE($3, lastname),
+      avatar = COALESCE($4, avatar),
+      description = COALESCE($5, description)
+    WHERE id = $6
     RETURNING
       id,
-      username,
+      storename,
+      firstname,
+      lastname,
       email,
-      phone,
+      emailverified,
       avatar,
-      email_verified,
-      phone_verified,
-      onboarding_completed,
+      description,
       created_at
     `,
-    [username, avatar, phone, id]
+    [
+      storename,
+      firstname,
+      lastname,
+      avatar,
+      description,
+      id,
+    ]
   );
 
   return result.rows[0];
@@ -177,59 +165,18 @@ exports.verifyEmail = async (userId) => {
   const result = await pool.query(
     `
     UPDATE users
-    SET email_verified = TRUE
+    SET emailverified = TRUE
     WHERE id = $1
     RETURNING
       id,
-      username,
+      storename,
+      firstname,
+      lastname,
       email,
-      phone,
+      emailverified,
       avatar,
-      email_verified,
-      phone_verified,
-      onboarding_completed,
+      description,
       created_at
-    `,
-    [userId]
-  );
-  return result.rows[0];
-};
-
-exports.verifyPhone = async (userId) => {
-  const result = await pool.query(
-    `
-    UPDATE users
-    SET phone_verified = TRUE
-    WHERE id = $1
-    RETURNING
-      id,
-      username,
-      email,
-      phone,
-      avatar,
-      email_verified,
-      phone_verified,
-      onboarding_completed,
-      created_at
-    `,
-    [userId]
-  );
-  return result.rows[0];
-};
-exports.completeOnboarding = async (userId) => {
-  const result = await pool.query(
-    `
-    UPDATE users
-    SET onboarding_completed = TRUE
-    WHERE id = $1
-    RETURNING
-      id,
-      username,
-      email,
-      phone,
-      email_verified,
-      phone_verified,
-      onboarding_completed
     `,
     [userId]
   );
