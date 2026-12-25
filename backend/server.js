@@ -1,22 +1,21 @@
-require("dotenv").config({ override: true });
-const express = require("express");
 
+require("dotenv").config();
+
+const express = require("express");
 const cors = require("cors");
 const cookieParser = require("cookie-parser");
 const http = require("http");
-const authrouter = require('./route/auth')
-const userrouter = require('./routes/users')
-const path = require("path");
+
+const authrouter = require("./routes/auth");
+const userrouter = require("./routes/users");
+
 const PORT = process.env.PORT || 8081;
-console.log("CWD:", process.cwd());
-console.log("__dirname:", __dirname);
+
 const app = express();
 
 app.use(
   cors({
-    origin:
-      process.env.FRONTEND_URL ||
-      "http://localhost:3000",
+    origin: process.env.FRONTEND_URL || "http://localhost:3000",
     credentials: true,
   })
 );
@@ -24,11 +23,11 @@ app.use(
 app.use(express.json());
 app.use(cookieParser());
 
-app.use('/auth',authrouter)
-app.use('/users',userrouter)
+app.use("/auth", authrouter);
+app.use("/users", userrouter);
 
 const server = http.createServer(app);
 
-server.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}...`);
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`Server running on port ${PORT}`);
 });

@@ -7,9 +7,9 @@ const {
   getAllUsers,
   updateUser,
   completeOnboarding,
-} = require("../controllers/userController");
+} = require("../controllers/users");
 
-const verifyToken = require("../middleware/verifyToken");
+const verifyToken = require("../middlewares/verifyToken");
 
 router.get("/:id", verifyToken(), getUser);
 
