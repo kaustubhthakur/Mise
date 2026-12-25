@@ -1,0 +1,194 @@
+# MISE
+
+### Empowering Local Businesses. Connecting Local Communities.
+
+MISE is a local commerce and business management platform designed for small traders, vendors, and retail businesses. It helps businesses digitize their operations, manage inventory, track transactions, and establish their own online storefronts.
+
+At the same time, MISE enables customers to discover nearby shops, explore products, and connect with local businesses through automatic location-based discovery.
+
+From managing everyday business operations to bringing neighbourhood shops online, MISE connects local commerce in one unified platform.
+
+---
+
+## Core Features
+
+### For Businesses & Traders
+
+- **Business Management** – Create and manage a digital business profile.
+- **Inventory Management** – Track products, stock levels, and availability.
+- **Product Organization** – Organize products into categories and structured storage locations.
+- **Stock Entries & Exits** – Record purchases, sales, and inventory adjustments.
+- **Transaction Management** – Maintain business transaction records.
+- **Supplier & Customer Management** – Manage suppliers, customers, and business relationships.
+- **Business Insights** – Monitor inventory, sales, and overall business activity.
+- **Digital Storefront** – Get an automatically generated public shop page to showcase products and business details.
+
+### For Customers
+
+- **Nearby Shop Discovery** – Automatically discover registered businesses based on current location.
+- **Location-Based Exploration** – Find shops within a configurable discovery radius.
+- **Product Discovery** – Explore products and listings from nearby businesses.
+- **Digital Shop Pages** – Browse individual shop profiles, products, and details.
+- **Direct Connection** – Contact local businesses directly.
+
+---
+
+## Business Workflow
+
+```text
+                         BUSINESS WORKFLOW
+
+                               VENDOR
+                                 |
+                                 v
+                        Create Account / Login
+                                 |
+                                 v
+                         Create Store Profile
+                                 |
+                                 v
+                       Select Business Category
+                                 |
+              +------------------+------------------+
+              |                  |                  |
+              v                  v                  v
+           Grocery           Stationery        Electronics
+              |                  |                  |
+              +------------------+------------------+
+                                 |
+                                 v
+                           Add Products
+                                 |
+                                 v
+                         Organize Products
+                                 |
+                                 v
+                           Manage Storage
+                                 |
+              +------------------+------------------+
+              |                  |                  |
+              v                  v                  v
+           Warehouse           Shelf             Box
+              |                  |                  |
+              +------------------+------------------+
+                                 |
+                                 v
+                          Manage Inventory
+                                 |
+              +------------------+------------------+
+              |                  |                  |
+              v                  v                  v
+           Purchase             Sale           Adjustment
+              |                  |                  |
+              +------------------+------------------+
+                                 |
+                                 v
+                            Transactions
+                                 |
+                                 v
+                           Store Insights
+                                 |
+              +------------------+------------------+
+              |                  |                  |
+              v                  v                  v
+           Inventory           Sales           Stock Status
+              |                  |                  |
+              +------------------+------------------+
+                                 |
+                                 v
+                         Business Dashboard
+                                 |
+                                 v
+                          Digital Storefront
+                                 |
+                                 v
+                      Discoverable by Customers
+```
+
+---
+
+## Customer Discovery Workflow
+
+MISE provides a discovery experience for customers without requiring them to manually search for businesses.
+
+```text
+                         CUSTOMER WORKFLOW
+
+                              CUSTOMER
+                                 |
+                                 v
+                           Open MISE App
+                                 |
+                                 v
+                         Enable Location Access
+                                 |
+                                 v
+                        Get Current Coordinates
+                                 |
+                                 v
+                       Apply Discovery Radius
+                                 |
+                                 v
+                      Find Nearby Registered Shops
+                                 |
+                                 v
+                       Display Nearby Businesses
+                                 |
+                                 v
+                         Explore Shop Listings
+                                 |
+                                 v
+                         Open Digital Storefront
+                                 |
+                                 v
+                       View Products & Details
+                                 |
+                                 v
+                       Connect With Local Shop
+```
+
+---
+
+## Platform Architecture Overview
+
+MISE connects business operations and customer discovery through a shared platform.
+
+```text
+                         MISE PLATFORM
+                               |
+               +---------------+---------------+
+               |                               |
+               v                               v
+        BUSINESS PLATFORM                CUSTOMER PLATFORM
+               |                               |
+        Business Profile                 Location Discovery
+        Product Management               Nearby Shops
+        Inventory Management             Product Listings
+        Stock Transactions               Shop Storefronts
+        Supplier Management              Business Details
+        Customer Management               Direct Contact
+        Business Insights
+               |                               |
+               +---------------+---------------+
+                               |
+                               v
+                       SHARED DATA LAYER
+                               |
+                 +-------------+-------------+
+                 |             |             |
+                 v             v             v
+              Businesses    Products     Transactions
+                 |             |             |
+                 +-------------+-------------+
+                               |
+                               v
+                        MISE ECOSYSTEM
+```
+
+---
+
+## Vision
+
+Our vision is to bring local businesses into the digital world by making business management accessible to small traders while creating a connected local marketplace where customers can effortlessly discover businesses around them.
+
+**MISE — Making Every Local Business Discoverable.**
