@@ -4,7 +4,7 @@ const express = require("express");
 const cors = require("cors");
 const cookieParser = require("cookie-parser");
 const http = require("http");
-
+const authrouter = require('./route/auth')
 const path = require("path");
 const PORT = process.env.PORT || 8081;
 console.log("CWD:", process.cwd());
@@ -22,6 +22,8 @@ app.use(
 
 app.use(express.json());
 app.use(cookieParser());
+
+app.use('/auth',authrouter)
 
 const server = http.createServer(app);
 
