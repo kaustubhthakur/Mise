@@ -1,4 +1,3 @@
-// utils/storeStats.js
 const { db } = require("../firebase");
 
 exports.getStoreStatsFromFirestore = async (storeId) => {
@@ -12,7 +11,6 @@ exports.getStoreStatsFromFirestore = async (storeId) => {
   const warehousesSnap = await storeRef.collection("warehouses").get();
   warehouseCount = warehousesSnap.size;
 
-  // Walk each warehouse -> shelves -> subshelves -> boxes
   await Promise.all(
     warehousesSnap.docs.map(async (warehouseDoc) => {
       const shelvesSnap = await warehouseDoc.ref.collection("shelves").get();
