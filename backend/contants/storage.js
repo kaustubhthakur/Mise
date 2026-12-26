@@ -4,7 +4,10 @@ const STORAGE_LIMITS = {
   maxSubShelvesPerShelf: 10,
   maxBoxesPerSubShelf: 5,
   maxProductsPerBox: 25,
+  maxProductsPerShelf: 1250, /
 };
+
+const DEFAULT_UNIT = "unit";
 
 const UNITS = {
   g: { label: "Gram", kind: "weight", factor: 1 },
@@ -36,6 +39,7 @@ const DISPLAY_UNITS = {
 module.exports = {
   WAREHOUSE_SHELF_OPTIONS,
   STORAGE_LIMITS,
+  DEFAULT_UNIT,
   UNITS,
   DISPLAY_UNITS,
 };
