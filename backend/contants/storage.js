@@ -1,4 +1,4 @@
-const WAREHOUSE_SHELF_OPTIONS = [5, 10, 15];
+const WAREHOUSE_SHELF_OPTIONS = [5, 10, 15, 20];
 
 const STORAGE_LIMITS = {
   maxSubShelvesPerShelf: 10,
