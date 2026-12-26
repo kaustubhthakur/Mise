@@ -4,7 +4,6 @@ const {
   STORAGE_LIMITS,
   UNITS,
 } = require("../constants/storage");
-const { formatTotals } = require("../utils/storageCapacity");
 
 const getWarehousesRef = (storeId) => {
   return db
@@ -13,14 +12,18 @@ const getWarehousesRef = (storeId) => {
     .collection("warehouses");
 };
 
+// Returns only these fields, so older documents that still hold
+// address, limits or imageUrl come back in the same shape.
 const toWarehouse = (id, data) => {
-  const { capacityTotals, ...warehouse } = data;
-
   return {
-    ...warehouse,
     id,
-    imageUrl: warehouse.imageUrl || null,
-    totalCapacity: formatTotals(capacityTotals),
+    storeId: data.storeId,
+    name: data.name,
+    description: data.description ?? null,
+    image: (data.image === undefined ? data.imageUrl : data.image) ?? null,
+    shelfCapacity: data.shelfCapacity,
+    createdAt: data.createdAt,
+    updatedAt: data.updatedAt,
   };
 };
 
@@ -28,8 +31,7 @@ exports.createWarehouse = async ({
   storeId,
   name,
   description,
-  address,
-  imageUrl,
+  image,
   shelfCapacity,
 }) => {
   if (!WAREHOUSE_SHELF_OPTIONS.includes(shelfCapacity)) {
@@ -44,13 +46,9 @@ exports.createWarehouse = async ({
 
     name,
     description: description || null,
-    address: address || null,
-    imageUrl: imageUrl || null,
+    image: image || null,
 
     shelfCapacity,
-    ...STORAGE_LIMITS,
-
-    capacityTotals: {},
 
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -90,8 +88,7 @@ exports.updateWarehouse = async (
   {
     name,
     description,
-    address,
-    imageUrl,
+    image,
   }
 ) => {
   const warehouseRef = getWarehousesRef(storeId)
@@ -115,12 +112,8 @@ exports.updateWarehouse = async (
     updates.description = description;
   }
 
-  if (address !== undefined) {
-    updates.address = address;
-  }
-
-  if (imageUrl !== undefined) {
-    updates.imageUrl = imageUrl;
+  if (image !== undefined) {
+    updates.image = image;
   }
 
   await warehouseRef.update(updates);
