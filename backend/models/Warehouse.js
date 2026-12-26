@@ -1,9 +1,10 @@
 const { db } = require("../firebase/index.js");
-const WAREHOUSE_SHELF_OPTIONS = [
-5,
-10,
-15
-];
+const {
+  WAREHOUSE_SHELF_OPTIONS,
+  STORAGE_LIMITS,
+  UNITS,
+} = require("../constants/storage");
+const { formatTotals } = require("../utils/storageCapacity");
 
 const getWarehousesRef = (storeId) => {
   return db
@@ -12,11 +13,23 @@ const getWarehousesRef = (storeId) => {
     .collection("warehouses");
 };
 
+const toWarehouse = (id, data) => {
+  const { capacityTotals, ...warehouse } = data;
+
+  return {
+    ...warehouse,
+    id,
+    imageUrl: warehouse.imageUrl || null,
+    totalCapacity: formatTotals(capacityTotals),
+  };
+};
+
 exports.createWarehouse = async ({
   storeId,
   name,
   description,
   address,
+  imageUrl,
   shelfCapacity,
 }) => {
   if (!WAREHOUSE_SHELF_OPTIONS.includes(shelfCapacity)) {
@@ -32,12 +45,13 @@ exports.createWarehouse = async ({
     name,
     description: description || null,
     address: address || null,
+    imageUrl: imageUrl || null,
 
     shelfCapacity,
+    ...STORAGE_LIMITS,
 
-    maxSubShelvesPerShelf: 10,
-    maxBoxesPerSubShelf: 5,
-    maxProductsPerBox: 25,
+    // Sum of everything inside, kept up to date by StorageLocation.js
+    capacityTotals: {},
 
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -45,7 +59,7 @@ exports.createWarehouse = async ({
 
   await warehouseRef.set(warehouse);
 
-  return warehouse;
+  return toWarehouse(warehouseRef.id, warehouse);
 };
 
 exports.getWarehouses = async (storeId) => {
@@ -53,29 +67,22 @@ exports.getWarehouses = async (storeId) => {
     .orderBy("createdAt", "desc")
     .get();
 
-  return snapshot.docs.map((doc) => ({
-    id: doc.id,
-    ...doc.data(),
-  }));
+  return snapshot.docs.map((doc) => toWarehouse(doc.id, doc.data()));
 };
 
 exports.getWarehouse = async (
   storeId,
   warehouseId
 ) => {
-  const warehouseRef = getWarehousesRef(storeId)
-    .doc(String(warehouseId));
-
-  const doc = await warehouseRef.get();
+  const doc = await getWarehousesRef(storeId)
+    .doc(String(warehouseId))
+    .get();
 
   if (!doc.exists) {
     return null;
   }
 
-  return {
-    id: doc.id,
-    ...doc.data(),
-  };
+  return toWarehouse(doc.id, doc.data());
 };
 
 exports.updateWarehouse = async (
@@ -85,6 +92,7 @@ exports.updateWarehouse = async (
     name,
     description,
     address,
+    imageUrl,
   }
 ) => {
   const warehouseRef = getWarehousesRef(storeId)
@@ -112,14 +120,15 @@ exports.updateWarehouse = async (
     updates.address = address;
   }
 
+  if (imageUrl !== undefined) {
+    updates.imageUrl = imageUrl;
+  }
+
   await warehouseRef.update(updates);
 
   const updated = await warehouseRef.get();
 
-  return {
-    id: updated.id,
-    ...updated.data(),
-  };
+  return toWarehouse(updated.id, updated.data());
 };
 
 exports.deleteWarehouse = async (
@@ -145,8 +154,11 @@ exports.deleteWarehouse = async (
 exports.getWarehouseOptions = () => {
   return {
     shelfCapacityOptions: WAREHOUSE_SHELF_OPTIONS,
-    maxSubShelvesPerShelf: 10,
-    maxBoxesPerSubShelf: 5,
-    maxProductsPerBox: 25,
+    ...STORAGE_LIMITS,
+    units: Object.entries(UNITS).map(([value, { label, kind }]) => ({
+      value,
+      label,
+      kind,
+    })),
   };
 };
