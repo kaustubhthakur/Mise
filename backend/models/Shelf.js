@@ -49,6 +49,7 @@ const toProduct = (id, data) => {
     image: (data.image === undefined ? logo : data.image) ?? null,
     unit: data.unit || DEFAULT_UNIT,
     currency: data.currency ?? null,
+    sellingPrice: data.sellingPrice ?? null,
   };
 };
 
@@ -57,6 +58,22 @@ const parseCapacity = (capacity) => {
 
   if (!Number.isFinite(value) || value <= 0) {
     throw new Error("Capacity must be a positive number");
+  }
+
+  return value;
+};
+
+const parsePrice = (price, label) => {
+  const value = Number(price);
+
+  if (
+    price === undefined ||
+    price === null ||
+    price === "" ||
+    !Number.isFinite(value) ||
+    value < 0
+  ) {
+    throw new Error(`${label} must be a valid non-negative number`);
   }
 
   return value;
@@ -291,7 +308,10 @@ exports.deleteShelf = async (
   };
 };
 
-// price is the buying price of one unit: 60 with unit "kg" means 60 per kg.
+// Buying: send totalCost, what was paid for the whole quantity (500 for 10 kg),
+// or price, the cost of one unit (50 per kg). It is saved as price, per unit.
+// Selling: sellingPrice is for one unit (100 per kg). It is optional, and the
+// saved one is kept when it is left out.
 // "logo" is still accepted for callers that have not moved to "image".
 exports.addProductToShelf = async ({
   storeId,
@@ -302,21 +322,27 @@ exports.addProductToShelf = async ({
   sku,
   quantity,
   unit,
+  totalCost,
   price,
+  sellingPrice,
   currency,
   image,
   logo,
 }) => {
-  const productPrice = Number(price);
+  const hasTotalCost = totalCost !== undefined && totalCost !== null;
 
-  if (
-    !Number.isFinite(productPrice) ||
-    productPrice < 0
-  ) {
-    throw new Error(
-      "Price must be a valid non-negative number"
-    );
+  if (hasTotalCost && price !== undefined && price !== null) {
+    throw new Error("Send either totalCost or price, not both");
   }
+
+  const cost = hasTotalCost
+    ? parsePrice(totalCost, "Total cost")
+    : parsePrice(price, "Price");
+
+  const newSellingPrice =
+    sellingPrice === undefined || sellingPrice === null
+      ? null
+      : parsePrice(sellingPrice, "Selling price");
 
   const newImage = image === undefined ? logo : image;
   const newCurrency = parseCurrency(currency);
@@ -381,7 +407,10 @@ exports.addProductToShelf = async ({
       sku: sku ?? existing?.sku ?? null,
       image: (newImage === undefined ? existing?.image : newImage) || null,
       unit: productUnit,
-      price: productPrice, // buying/cost price per unit
+      price: hasTotalCost
+        ? Number((cost / addedQuantity).toFixed(6))
+        : cost, // buying/cost price per unit
+      sellingPrice: newSellingPrice ?? existing?.sellingPrice ?? null,
       currency: productCurrency,
       quantity: addQuantity(
         Number(existing?.quantity) || 0,
@@ -443,7 +472,40 @@ exports.getShelfProduct = async (
   return toProduct(doc.id, doc.data());
 };
 
+// Changes the selling price without adding stock.
+exports.updateSellingPrice = async (
+  storeId,
+  warehouseId,
+  shelfId,
+  productId,
+  sellingPrice
+) => {
+  const updates = {
+    sellingPrice: parsePrice(sellingPrice, "Selling price"),
+    updatedAt: new Date(),
+  };
+
+  const productRef = getProductsRef(
+    storeId,
+    warehouseId,
+    shelfId
+  ).doc(String(productId));
+
+  return await db.runTransaction(async (transaction) => {
+    const doc = await transaction.get(productRef);
+
+    if (!doc.exists) {
+      return null;
+    }
+
+    transaction.update(productRef, updates);
+
+    return toProduct(doc.id, { ...doc.data(), ...updates });
+  });
+};
+
 // quantity and sellingPrice are in the unit the product is stored in.
+// Without a sellingPrice, the one saved on the product is used.
 exports.sellProductFromShelf = async ({
   storeId,
   warehouseId,
@@ -490,6 +552,11 @@ exports.sellProductFromShelf = async ({
       );
     }
 
+    const unitSellingPrice = parsePrice(
+      sellingPrice ?? product.sellingPrice,
+      "Selling price"
+    );
+
     const newProductQuantity = addQuantity(
       currentQuantity,
       -sellQuantity
@@ -529,7 +596,7 @@ exports.sellProductFromShelf = async ({
       unit: product.unit,
       currency: product.currency,
       costPrice: product.price,
-      sellingPrice,
+      sellingPrice: unitSellingPrice,
       quantity: sellQuantity,
       boughtAt: product.createdAt,
       soldAt: now,
