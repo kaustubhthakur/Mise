@@ -1,14 +1,24 @@
-const pool = require("../pool");
 const { db } = require("../firebase/index.js");
 const { recordSale } = require("./Sale");
 const { STORAGE_LIMITS, DEFAULT_UNIT } = require("../constants/storage");
+const { getKind, addQuantity, parseQuantity } = require("../utils/units");
 const {
-  getKind,
-  getDisplayUnit,
-  convert,
-  addQuantity,
-  parseQuantity,
-} = require("../utils/units");
+  toLocation,
+  toProduct,
+  parseCapacity,
+  changeCapacity,
+  changeQuantity,
+  parsePrice,
+  parseOptionalPrice,
+  getUnitCost,
+  parseCurrency,
+  getStoreCurrency,
+} = require("../utils/stock");
+
+const SHELF_OPTIONS = {
+  label: "Shelf",
+  defaultCapacity: STORAGE_LIMITS.maxProductsPerShelf,
+};
 
 const getWarehouseRef = (storeId, warehouseId) => {
   return db
@@ -26,122 +36,6 @@ const getProductsRef = (storeId, warehouseId, shelfId) => {
   return getShelvesRef(storeId, warehouseId)
     .doc(String(shelfId))
     .collection("products");
-};
-
-// Shelves saved before units existed are counted in pieces
-const toShelf = (id, data) => {
-  return {
-    ...data,
-    id,
-    image: data.image ?? null,
-    unit: data.unit || DEFAULT_UNIT,
-    otherQuantities: data.otherQuantities || {},
-  };
-};
-
-// Products saved before this change have "logo" and no unit or currency
-const toProduct = (id, data) => {
-  const { logo, ...product } = data;
-
-  return {
-    ...product,
-    id,
-    image: (data.image === undefined ? logo : data.image) ?? null,
-    unit: data.unit || DEFAULT_UNIT,
-    currency: data.currency ?? null,
-    sellingPrice: data.sellingPrice ?? null,
-  };
-};
-
-const parseCapacity = (capacity) => {
-  const value = Number(capacity);
-
-  if (!Number.isFinite(value) || value <= 0) {
-    throw new Error("Capacity must be a positive number");
-  }
-
-  return value;
-};
-
-const parsePrice = (price, label) => {
-  const value = Number(price);
-
-  if (
-    price === undefined ||
-    price === null ||
-    price === "" ||
-    !Number.isFinite(value) ||
-    value < 0
-  ) {
-    throw new Error(`${label} must be a valid non-negative number`);
-  }
-
-  return value;
-};
-
-const parseCurrency = (currency) => {
-  return currency ? String(currency).trim().toUpperCase() || null : null;
-};
-
-const getStoreCurrency = async (storeId) => {
-  const result = await pool.query(
-    `
-    SELECT currency
-    FROM stores
-    WHERE id = $1
-    `,
-    [storeId]
-  );
-
-  return parseCurrency(result.rows[0]?.currency);
-};
-
-// Returns the shelf fields to save when a product quantity goes up or down.
-//
-// productQuantity, capacity and availableCapacity are in the shelf's own unit.
-// Goods of another kind (litres on a kg shelf) cannot be compared with that
-// capacity, so they are only counted, in otherQuantities: { litre: 12 }.
-const changeShelfQuantity = (shelfData, quantity, unit) => {
-  const shelfUnit = shelfData.unit || DEFAULT_UNIT;
-
-  if (getKind(unit) !== getKind(shelfUnit)) {
-    const displayUnit = getDisplayUnit(unit);
-    const otherQuantities = { ...shelfData.otherQuantities };
-
-    otherQuantities[displayUnit] = Math.max(
-      0,
-      addQuantity(
-        otherQuantities[displayUnit] || 0,
-        convert(quantity, unit, displayUnit)
-      )
-    );
-
-    if (otherQuantities[displayUnit] === 0) {
-      delete otherQuantities[displayUnit];
-    }
-
-    return { otherQuantities };
-  }
-
-  const capacity =
-    Number(shelfData.capacity) || STORAGE_LIMITS.maxProductsPerShelf;
-
-  const productQuantity = Math.max(
-    0,
-    addQuantity(
-      Number(shelfData.productQuantity) || 0,
-      convert(quantity, unit, shelfUnit)
-    )
-  );
-
-  if (quantity > 0 && Number(productQuantity.toFixed(3)) > capacity) {
-    throw new Error(`Shelf can contain maximum ${capacity} ${shelfUnit}`);
-  }
-
-  return {
-    productQuantity,
-    availableCapacity: Math.max(0, addQuantity(capacity, -productQuantity)),
-  };
 };
 
 exports.createShelf = async ({
@@ -206,7 +100,7 @@ exports.getShelves = async (storeId, warehouseId) => {
     .orderBy("createdAt", "desc")
     .get();
 
-  return snapshot.docs.map((doc) => toShelf(doc.id, doc.data()));
+  return snapshot.docs.map((doc) => toLocation(doc.id, doc.data()));
 };
 
 exports.getShelf = async (
@@ -222,7 +116,7 @@ exports.getShelf = async (
     return null;
   }
 
-  return toShelf(doc.id, doc.data());
+  return toLocation(doc.id, doc.data());
 };
 
 // The unit of a shelf is set when it is created and cannot be changed.
@@ -263,25 +157,12 @@ exports.updateShelf = async (
     }
 
     if (capacity !== undefined) {
-      const productQuantity = Number(shelfData.productQuantity) || 0;
-
-      updates.capacity = parseCapacity(capacity);
-
-      if (updates.capacity < productQuantity) {
-        throw new Error(
-          `Shelf already holds ${productQuantity} ${shelfData.unit || DEFAULT_UNIT}`
-        );
-      }
-
-      updates.availableCapacity = addQuantity(
-        updates.capacity,
-        -productQuantity
-      );
+      Object.assign(updates, changeCapacity(shelfData, capacity, "Shelf"));
     }
 
     transaction.update(shelfRef, updates);
 
-    return toShelf(doc.id, { ...shelfData, ...updates });
+    return toLocation(doc.id, { ...shelfData, ...updates });
   });
 };
 
@@ -329,21 +210,7 @@ exports.addProductToShelf = async ({
   image,
   logo,
 }) => {
-  const hasTotalCost = totalCost !== undefined && totalCost !== null;
-
-  if (hasTotalCost && price !== undefined && price !== null) {
-    throw new Error("Send either totalCost or price, not both");
-  }
-
-  const cost = hasTotalCost
-    ? parsePrice(totalCost, "Total cost")
-    : parsePrice(price, "Price");
-
-  const newSellingPrice =
-    sellingPrice === undefined || sellingPrice === null
-      ? null
-      : parsePrice(sellingPrice, "Selling price");
-
+  const newSellingPrice = parseOptionalPrice(sellingPrice, "Selling price");
   const newImage = image === undefined ? logo : image;
   const newCurrency = parseCurrency(currency);
 
@@ -407,9 +274,7 @@ exports.addProductToShelf = async ({
       sku: sku ?? existing?.sku ?? null,
       image: (newImage === undefined ? existing?.image : newImage) || null,
       unit: productUnit,
-      price: hasTotalCost
-        ? Number((cost / addedQuantity).toFixed(6))
-        : cost, // buying/cost price per unit
+      price: getUnitCost({ totalCost, price, quantity: addedQuantity }),
       sellingPrice: newSellingPrice ?? existing?.sellingPrice ?? null,
       currency: productCurrency,
       quantity: addQuantity(
@@ -420,10 +285,11 @@ exports.addProductToShelf = async ({
       updatedAt: now,
     };
 
-    const shelfUpdates = changeShelfQuantity(
+    const shelfUpdates = changeQuantity(
       shelfDoc.data(),
       addedQuantity,
-      productUnit
+      productUnit,
+      SHELF_OPTIONS
     );
 
     transaction.set(productRef, product);
@@ -574,10 +440,11 @@ exports.sellProductFromShelf = async ({
     }
 
     transaction.update(shelfRef, {
-      ...changeShelfQuantity(
+      ...changeQuantity(
         shelfDoc.data(),
         -sellQuantity,
-        product.unit
+        product.unit,
+        SHELF_OPTIONS
       ),
       updatedAt: now,
     });
