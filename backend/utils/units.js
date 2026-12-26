@@ -16,6 +16,7 @@ exports.getKind = getKind;
 
 exports.getDisplayUnit = (unit) => DISPLAY_UNITS[getKind(unit)];
 
+
 exports.convert = (value, fromUnit, toUnit) => {
   if (getKind(fromUnit) !== getKind(toUnit)) {
     throw new Error(`Cannot convert ${fromUnit} to ${toUnit}`);
@@ -28,6 +29,7 @@ exports.convert = (value, fromUnit, toUnit) => {
 };
 
 exports.addQuantity = (a, b) => round(a + b, 6);
+
 
 exports.parseQuantity = (quantity, unit) => {
   const kind = getKind(unit);

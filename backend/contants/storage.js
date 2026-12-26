@@ -4,7 +4,7 @@ const STORAGE_LIMITS = {
   maxSubShelvesPerShelf: 10,
   maxBoxesPerSubShelf: 5,
   maxProductsPerBox: 25,
-  maxProductsPerShelf: 1250, /
+  maxProductsPerShelf: 1250, 
 };
 
 const DEFAULT_UNIT = "unit";
