@@ -119,6 +119,7 @@ exports.getShelf = async (
   return toLocation(doc.id, doc.data());
 };
 
+// The unit of a shelf is set when it is created and cannot be changed.
 exports.updateShelf = async (
   storeId,
   warehouseId,
@@ -188,7 +189,11 @@ exports.deleteShelf = async (
   };
 };
 
-
+// Buying: send totalCost, what was paid for the whole quantity (500 for 10 kg),
+// or price, the cost of one unit (50 per kg). It is saved as price, per unit.
+// Selling: sellingPrice is for one unit (100 per kg). It is optional, and the
+// saved one is kept when it is left out.
+// "logo" is still accepted for callers that have not moved to "image".
 exports.addProductToShelf = async ({
   storeId,
   warehouseId,
@@ -333,6 +338,7 @@ exports.getShelfProduct = async (
   return toProduct(doc.id, doc.data());
 };
 
+// Changes the selling price without adding stock.
 exports.updateSellingPrice = async (
   storeId,
   warehouseId,
@@ -364,6 +370,8 @@ exports.updateSellingPrice = async (
   });
 };
 
+// quantity and sellingPrice are in the unit the product is stored in.
+// Without a sellingPrice, the one saved on the product is used.
 exports.sellProductFromShelf = async ({
   storeId,
   warehouseId,
