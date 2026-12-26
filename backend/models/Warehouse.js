@@ -50,7 +50,6 @@ exports.createWarehouse = async ({
     shelfCapacity,
     ...STORAGE_LIMITS,
 
-    // Sum of everything inside, kept up to date by StorageLocation.js
     capacityTotals: {},
 
     createdAt: new Date(),
