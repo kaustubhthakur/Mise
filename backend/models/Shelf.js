@@ -1,27 +1,130 @@
+const pool = require("../pool");
 const { db } = require("../firebase/index.js");
 const { recordSale } = require("./Sale");
+const { STORAGE_LIMITS, DEFAULT_UNIT } = require("../constants/storage");
+const {
+  getKind,
+  getDisplayUnit,
+  convert,
+  addQuantity,
+  parseQuantity,
+} = require("../utils/units");
 
-const MAX_SUBSHELVES = 10;
-const MAX_PRODUCTS = 1250;
-
-const getShelvesRef = (storeId, warehouseId) => {
+const getWarehouseRef = (storeId, warehouseId) => {
   return db
     .collection("stores")
     .doc(String(storeId))
     .collection("warehouses")
-    .doc(String(warehouseId))
-    .collection("shelves");
+    .doc(String(warehouseId));
+};
+
+const getShelvesRef = (storeId, warehouseId) => {
+  return getWarehouseRef(storeId, warehouseId).collection("shelves");
 };
 
 const getProductsRef = (storeId, warehouseId, shelfId) => {
-  return db
-    .collection("stores")
-    .doc(String(storeId))
-    .collection("warehouses")
-    .doc(String(warehouseId))
-    .collection("shelves")
+  return getShelvesRef(storeId, warehouseId)
     .doc(String(shelfId))
     .collection("products");
+};
+
+// Shelves saved before units existed are counted in pieces
+const toShelf = (id, data) => {
+  return {
+    ...data,
+    id,
+    image: data.image ?? null,
+    unit: data.unit || DEFAULT_UNIT,
+    otherQuantities: data.otherQuantities || {},
+  };
+};
+
+// Products saved before this change have "logo" and no unit or currency
+const toProduct = (id, data) => {
+  const { logo, ...product } = data;
+
+  return {
+    ...product,
+    id,
+    image: (data.image === undefined ? logo : data.image) ?? null,
+    unit: data.unit || DEFAULT_UNIT,
+    currency: data.currency ?? null,
+  };
+};
+
+const parseCapacity = (capacity) => {
+  const value = Number(capacity);
+
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new Error("Capacity must be a positive number");
+  }
+
+  return value;
+};
+
+const parseCurrency = (currency) => {
+  return currency ? String(currency).trim().toUpperCase() || null : null;
+};
+
+const getStoreCurrency = async (storeId) => {
+  const result = await pool.query(
+    `
+    SELECT currency
+    FROM stores
+    WHERE id = $1
+    `,
+    [storeId]
+  );
+
+  return parseCurrency(result.rows[0]?.currency);
+};
+
+// Returns the shelf fields to save when a product quantity goes up or down.
+//
+// productQuantity, capacity and availableCapacity are in the shelf's own unit.
+// Goods of another kind (litres on a kg shelf) cannot be compared with that
+// capacity, so they are only counted, in otherQuantities: { litre: 12 }.
+const changeShelfQuantity = (shelfData, quantity, unit) => {
+  const shelfUnit = shelfData.unit || DEFAULT_UNIT;
+
+  if (getKind(unit) !== getKind(shelfUnit)) {
+    const displayUnit = getDisplayUnit(unit);
+    const otherQuantities = { ...shelfData.otherQuantities };
+
+    otherQuantities[displayUnit] = Math.max(
+      0,
+      addQuantity(
+        otherQuantities[displayUnit] || 0,
+        convert(quantity, unit, displayUnit)
+      )
+    );
+
+    if (otherQuantities[displayUnit] === 0) {
+      delete otherQuantities[displayUnit];
+    }
+
+    return { otherQuantities };
+  }
+
+  const capacity =
+    Number(shelfData.capacity) || STORAGE_LIMITS.maxProductsPerShelf;
+
+  const productQuantity = Math.max(
+    0,
+    addQuantity(
+      Number(shelfData.productQuantity) || 0,
+      convert(quantity, unit, shelfUnit)
+    )
+  );
+
+  if (quantity > 0 && Number(productQuantity.toFixed(3)) > capacity) {
+    throw new Error(`Shelf can contain maximum ${capacity} ${shelfUnit}`);
+  }
+
+  return {
+    productQuantity,
+    availableCapacity: Math.max(0, addQuantity(capacity, -productQuantity)),
+  };
 };
 
 exports.createShelf = async ({
@@ -29,50 +132,56 @@ exports.createShelf = async ({
   warehouseId,
   name,
   description,
+  image,
+  capacity = STORAGE_LIMITS.maxProductsPerShelf,
+  unit = DEFAULT_UNIT,
 }) => {
+  getKind(unit); // throws if the unit is not supported
+
+  const shelfCapacity = parseCapacity(capacity);
   const shelvesRef = getShelvesRef(storeId, warehouseId);
-  const existing = await shelvesRef.get();
-
-  const warehouseRef = db
-    .collection("stores")
-    .doc(String(storeId))
-    .collection("warehouses")
-    .doc(String(warehouseId));
-
-  const warehouse = await warehouseRef.get();
-
-  if (!warehouse.exists) {
-    throw new Error("Warehouse not found");
-  }
-
-  const warehouseData = warehouse.data();
-
-  if (existing.size >= Number(warehouseData.shelfCapacity || 0)) {
-    throw new Error(
-      "Warehouse has reached its maximum shelf capacity"
-    );
-  }
-
   const shelfRef = shelvesRef.doc();
-  const now = new Date();
 
-  const shelf = {
-    id: shelfRef.id,
-    storeId: String(storeId),
-    warehouseId: String(warehouseId),
-    name,
-    description: description || null,
-    maxSubShelves: MAX_SUBSHELVES,
-    productQuantity: 0,
-    capacity: MAX_PRODUCTS,
-    availableCapacity: MAX_PRODUCTS,
-    createdAt: now,
-    updatedAt: now,
-  };
+  return await db.runTransaction(async (transaction) => {
+    const warehouse = await transaction.get(
+      getWarehouseRef(storeId, warehouseId)
+    );
 
-  await shelfRef.set(shelf);
+    if (!warehouse.exists) {
+      throw new Error("Warehouse not found");
+    }
 
-  return shelf;
+    const existing = await transaction.get(shelvesRef);
+
+    if (existing.size >= Number(warehouse.data().shelfCapacity || 0)) {
+      throw new Error(
+        "Warehouse has reached its maximum shelf capacity"
+      );
+    }
+
+    const now = new Date();
+
+    const shelf = {
+      id: shelfRef.id,
+      storeId: String(storeId),
+      warehouseId: String(warehouseId),
+      name,
+      description: description || null,
+      image: image || null,
+      maxSubShelves: STORAGE_LIMITS.maxSubShelvesPerShelf,
+      unit,
+      capacity: shelfCapacity,
+      productQuantity: 0,
+      availableCapacity: shelfCapacity,
+      otherQuantities: {},
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    transaction.set(shelfRef, shelf);
+
+    return shelf;
+  });
 };
 
 exports.getShelves = async (storeId, warehouseId) => {
@@ -80,10 +189,7 @@ exports.getShelves = async (storeId, warehouseId) => {
     .orderBy("createdAt", "desc")
     .get();
 
-  return snapshot.docs.map((doc) => ({
-    id: doc.id,
-    ...doc.data(),
-  }));
+  return snapshot.docs.map((doc) => toShelf(doc.id, doc.data()));
 };
 
 exports.getShelf = async (
@@ -91,60 +197,75 @@ exports.getShelf = async (
   warehouseId,
   shelfId
 ) => {
-  const shelfRef = getShelvesRef(
-    storeId,
-    warehouseId
-  ).doc(String(shelfId));
-
-  const doc = await shelfRef.get();
+  const doc = await getShelvesRef(storeId, warehouseId)
+    .doc(String(shelfId))
+    .get();
 
   if (!doc.exists) {
     return null;
   }
 
-  return {
-    id: doc.id,
-    ...doc.data(),
-  };
+  return toShelf(doc.id, doc.data());
 };
 
+// The unit of a shelf is set when it is created and cannot be changed.
 exports.updateShelf = async (
   storeId,
   warehouseId,
   shelfId,
-  { name, description }
+  { name, description, image, capacity }
 ) => {
   const shelfRef = getShelvesRef(
     storeId,
     warehouseId
   ).doc(String(shelfId));
 
-  const doc = await shelfRef.get();
+  return await db.runTransaction(async (transaction) => {
+    const doc = await transaction.get(shelfRef);
 
-  if (!doc.exists) {
-    return null;
-  }
+    if (!doc.exists) {
+      return null;
+    }
 
-  const updates = {
-    updatedAt: new Date(),
-  };
+    const shelfData = doc.data();
 
-  if (name !== undefined) {
-    updates.name = name;
-  }
+    const updates = {
+      updatedAt: new Date(),
+    };
 
-  if (description !== undefined) {
-    updates.description = description;
-  }
+    if (name !== undefined) {
+      updates.name = name;
+    }
 
-  await shelfRef.update(updates);
+    if (description !== undefined) {
+      updates.description = description;
+    }
 
-  const updated = await shelfRef.get();
+    if (image !== undefined) {
+      updates.image = image;
+    }
 
-  return {
-    id: updated.id,
-    ...updated.data(),
-  };
+    if (capacity !== undefined) {
+      const productQuantity = Number(shelfData.productQuantity) || 0;
+
+      updates.capacity = parseCapacity(capacity);
+
+      if (updates.capacity < productQuantity) {
+        throw new Error(
+          `Shelf already holds ${productQuantity} ${shelfData.unit || DEFAULT_UNIT}`
+        );
+      }
+
+      updates.availableCapacity = addQuantity(
+        updates.capacity,
+        -productQuantity
+      );
+    }
+
+    transaction.update(shelfRef, updates);
+
+    return toShelf(doc.id, { ...shelfData, ...updates });
+  });
 };
 
 exports.deleteShelf = async (
@@ -170,48 +291,22 @@ exports.deleteShelf = async (
   };
 };
 
+// price is the buying price of one unit: 60 with unit "kg" means 60 per kg.
+// "logo" is still accepted for callers that have not moved to "image".
 exports.addProductToShelf = async ({
   storeId,
   warehouseId,
   shelfId,
   productId,
+  name,
+  sku,
   quantity,
-  logo,
+  unit,
   price,
+  currency,
+  image,
+  logo,
 }) => {
-  const shelfRef = getShelvesRef(
-    storeId,
-    warehouseId
-  ).doc(String(shelfId));
-
-  const shelf = await shelfRef.get();
-
-  if (!shelf.exists) {
-    throw new Error("Shelf not found");
-  }
-
-  const shelfData = shelf.data();
-
-  const productsRef = getProductsRef(
-    storeId,
-    warehouseId,
-    shelfId
-  );
-
-  const productRef = productsRef.doc(String(productId));
-  const existing = await productRef.get();
-
-  const addQuantity = Number(quantity);
-
-  if (
-    !Number.isInteger(addQuantity) ||
-    addQuantity <= 0
-  ) {
-    throw new Error(
-      "Quantity must be a positive integer"
-    );
-  }
-
   const productPrice = Number(price);
 
   if (
@@ -223,48 +318,94 @@ exports.addProductToShelf = async ({
     );
   }
 
-  const currentQuantity =
-    Number(shelfData.productQuantity) || 0;
+  const newImage = image === undefined ? logo : image;
+  const newCurrency = parseCurrency(currency);
 
-  const existingQuantity = existing.exists
-    ? Number(existing.data().quantity || 0)
-    : 0;
+  const shelfRef = getShelvesRef(
+    storeId,
+    warehouseId
+  ).doc(String(shelfId));
 
-  const newQuantity =
-    currentQuantity + addQuantity;
+  const productRef = getProductsRef(
+    storeId,
+    warehouseId,
+    shelfId
+  ).doc(String(productId));
 
-  if (newQuantity > MAX_PRODUCTS) {
-    throw new Error(
-      `Shelf can contain maximum ${MAX_PRODUCTS} products`
+  return await db.runTransaction(async (transaction) => {
+    const shelfDoc = await transaction.get(shelfRef);
+
+    if (!shelfDoc.exists) {
+      throw new Error("Shelf not found");
+    }
+
+    const productDoc = await transaction.get(productRef);
+
+    const existing = productDoc.exists
+      ? toProduct(productDoc.id, productDoc.data())
+      : null;
+
+    const productUnit = unit || existing?.unit || DEFAULT_UNIT;
+    const addedQuantity = parseQuantity(quantity, productUnit);
+
+    if (existing && existing.unit !== productUnit) {
+      throw new Error(
+        `This product is stored in ${existing.unit}, so add it in ${existing.unit}`
+      );
+    }
+
+    if (
+      existing?.currency &&
+      newCurrency &&
+      existing.currency !== newCurrency
+    ) {
+      throw new Error(
+        `This product is priced in ${existing.currency}, so add it in ${existing.currency}`
+      );
+    }
+
+    const productCurrency =
+      newCurrency ||
+      existing?.currency ||
+      (await getStoreCurrency(storeId));
+
+    const now = new Date();
+
+    const product = {
+      id: String(productId),
+      productId: String(productId),
+      storeId: String(storeId),
+      warehouseId: String(warehouseId),
+      shelfId: String(shelfId),
+      name: name ?? existing?.name ?? null,
+      sku: sku ?? existing?.sku ?? null,
+      image: (newImage === undefined ? existing?.image : newImage) || null,
+      unit: productUnit,
+      price: productPrice, // buying/cost price per unit
+      currency: productCurrency,
+      quantity: addQuantity(
+        Number(existing?.quantity) || 0,
+        addedQuantity
+      ),
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+    };
+
+    const shelfUpdates = changeShelfQuantity(
+      shelfDoc.data(),
+      addedQuantity,
+      productUnit
     );
-  }
 
-  const now = new Date();
+    transaction.set(productRef, product);
 
-  const product = {
-    id: String(productId),
-    productId: String(productId),
-    storeId: String(storeId),
-    warehouseId: String(warehouseId),
-    shelfId: String(shelfId),
-    logo: logo || null,
-    price: productPrice, // buying/cost price
-    quantity: existingQuantity + addQuantity,
-    createdAt: existing.exists
-      ? existing.data().createdAt
-      : now,
-    updatedAt: now,
-  };
+    transaction.update(shelfRef, {
+      ...shelfUpdates,
+      updatedAt: now,
+    });
 
-  await productRef.set(product);
-
-  await shelfRef.update({
-    productQuantity: newQuantity,
-    availableCapacity: MAX_PRODUCTS - newQuantity,
-    updatedAt: now,
+    return product;
   });
-
-  return product;
 };
 
 exports.getShelfProducts = async (
@@ -278,10 +419,7 @@ exports.getShelfProducts = async (
     shelfId
   ).get();
 
-  return snapshot.docs.map((doc) => ({
-    id: doc.id,
-    ...doc.data(),
-  }));
+  return snapshot.docs.map((doc) => toProduct(doc.id, doc.data()));
 };
 
 exports.getShelfProduct = async (
@@ -290,25 +428,22 @@ exports.getShelfProduct = async (
   shelfId,
   productId
 ) => {
-  const productRef = getProductsRef(
+  const doc = await getProductsRef(
     storeId,
     warehouseId,
     shelfId
-  ).doc(String(productId));
-
-  const doc = await productRef.get();
+  )
+    .doc(String(productId))
+    .get();
 
   if (!doc.exists) {
     return null;
   }
 
-  return {
-    id: doc.id,
-    ...doc.data(),
-  };
+  return toProduct(doc.id, doc.data());
 };
 
-
+// quantity and sellingPrice are in the unit the product is stored in.
 exports.sellProductFromShelf = async ({
   storeId,
   warehouseId,
@@ -322,24 +457,11 @@ exports.sellProductFromShelf = async ({
     warehouseId
   ).doc(String(shelfId));
 
-  const productsRef = getProductsRef(
+  const productRef = getProductsRef(
     storeId,
     warehouseId,
     shelfId
-  );
-
-  const productRef = productsRef.doc(String(productId));
-
-  const sellQuantity = Number(quantity);
-
-  if (
-    !Number.isInteger(sellQuantity) ||
-    sellQuantity <= 0
-  ) {
-    throw new Error(
-      "Quantity must be a positive integer"
-    );
-  }
+  ).doc(String(productId));
 
   return await db.runTransaction(async (transaction) => {
     const productDoc =
@@ -358,31 +480,19 @@ exports.sellProductFromShelf = async ({
       throw new Error("Shelf not found");
     }
 
-    const productData = productDoc.data();
+    const product = toProduct(productDoc.id, productDoc.data());
+    const sellQuantity = parseQuantity(quantity, product.unit);
+    const currentQuantity = Number(product.quantity) || 0;
 
-    const currentProductQuantity =
-      Number(productData.quantity) || 0;
-
-    if (sellQuantity > currentProductQuantity) {
+    if (sellQuantity > currentQuantity) {
       throw new Error(
-        `Only ${currentProductQuantity} unit(s) of this product available to sell`
+        `Only ${currentQuantity} ${product.unit} of this product available to sell`
       );
     }
 
-    const newProductQuantity =
-      currentProductQuantity - sellQuantity;
-
-    const shelfData = shelfDoc.data();
-
-    const shelfCapacity =
-      Number(shelfData.capacity) || MAX_PRODUCTS;
-
-    const currentShelfQuantity =
-      Number(shelfData.productQuantity) || 0;
-
-    const newShelfQuantity = Math.max(
-      0,
-      currentShelfQuantity - sellQuantity
+    const newProductQuantity = addQuantity(
+      currentQuantity,
+      -sellQuantity
     );
 
     const now = new Date();
@@ -397,9 +507,11 @@ exports.sellProductFromShelf = async ({
     }
 
     transaction.update(shelfRef, {
-      productQuantity: newShelfQuantity,
-      availableCapacity:
-        shelfCapacity - newShelfQuantity,
+      ...changeShelfQuantity(
+        shelfDoc.data(),
+        -sellQuantity,
+        product.unit
+      ),
       updatedAt: now,
     });
 
@@ -411,12 +523,15 @@ exports.sellProductFromShelf = async ({
       boxId: null,
       level: "shelf",
       productId: productRef.id,
-      productName: productData.name || productData.productId,
-      sku: productData.sku,
-      costPrice: productData.price,
+      productName: product.name || product.productId,
+      sku: product.sku ?? null,
+      image: product.image,
+      unit: product.unit,
+      currency: product.currency,
+      costPrice: product.price,
       sellingPrice,
       quantity: sellQuantity,
-      boughtAt: productData.createdAt,
+      boughtAt: product.createdAt,
       soldAt: now,
     });
 
@@ -424,6 +539,7 @@ exports.sellProductFromShelf = async ({
       id: productRef.id,
       remainingQuantity: newProductQuantity,
       soldQuantity: sellQuantity,
+      unit: product.unit,
       deleted: newProductQuantity === 0,
       profit: sale.items[0].profit,
       sale,
