@@ -8,8 +8,7 @@ const {
   parseQuantity,
 } = require("../utils/units");
 
-// One model for every sale, whether it came from a shelf, sub-shelf or box.
-// "level" on each item says where the goods were taken from.
+
 
 const getSalesRef = (storeId) => {
   return db
@@ -29,8 +28,7 @@ function toIso(value) {
   return value;
 }
 
-// quantityTotals keeps kg, litres and pieces apart: { kg: 2.5, unit: 12 }.
-// totalUnits is the number of pieces only.
+
 const summarizeItems = (items) => {
   const quantityTotals = {};
 

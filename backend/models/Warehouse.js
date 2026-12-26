@@ -12,8 +12,6 @@ const getWarehousesRef = (storeId) => {
     .collection("warehouses");
 };
 
-// Returns only these fields, so older documents that still hold
-// address, limits or imageUrl come back in the same shape.
 const toWarehouse = (id, data) => {
   return {
     id,
