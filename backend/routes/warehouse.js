@@ -6,7 +6,7 @@ const {
   updateWarehouse,
   deleteWarehouse,
   getWarehouseOptions,
-} = require("../controllers/warehouse.controller.js");
+} = require("../controllers/warehouse.js");
 const uploadImage = require("../middlewares/uploadImage");
 
 const router = express.Router();
