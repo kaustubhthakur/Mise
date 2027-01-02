@@ -1,10 +1,15 @@
 const WAREHOUSE_SHELF_OPTIONS = [5, 10, 15, 20];
 
+const WAREHOUSE_TEXT_LIMITS = {
+  name: 100,
+  description: 500,
+};
+
 const STORAGE_LIMITS = {
   maxSubShelvesPerShelf: 10,
   maxBoxesPerSubShelf: 5,
   maxProductsPerBox: 25,
-  maxProductsPerShelf: 1250, 
+  maxProductsPerShelf: 1250,
 };
 
 const DEFAULT_UNIT = "unit";
@@ -38,6 +43,7 @@ const DISPLAY_UNITS = {
 
 module.exports = {
   WAREHOUSE_SHELF_OPTIONS,
+  WAREHOUSE_TEXT_LIMITS,
   STORAGE_LIMITS,
   DEFAULT_UNIT,
   UNITS,
