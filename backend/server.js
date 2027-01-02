@@ -8,6 +8,7 @@ const http = require("http");
 
 const authrouter = require("./routes/auth");
 const userrouter = require("./routes/users");
+const warehouserouter = require('./routes/warehouse')
 
 const PORT = process.env.PORT || 8081;
 
@@ -25,6 +26,7 @@ app.use(cookieParser());
 
 app.use("/auth", authrouter);
 app.use("/users", userrouter);
+app.use("/warehouse",warehouserouter);
 
 const server = http.createServer(app);
 
