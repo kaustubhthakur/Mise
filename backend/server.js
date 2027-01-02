@@ -13,6 +13,7 @@ const storeRoutes = require("./routes/stores");
 const warehouseRoutes = require("./routes/warehouse");
 const shelfrouter = require('./routes/shelfs')
 const subshelfrouter = require('./routes/subshelfs')
+const boxrouter = require('./routes/boxes')
 
 const PORT = process.env.PORT || 8081;
 
@@ -35,6 +36,7 @@ app.use("/users", userrouter);
 app.use("/warehouse",warehouserouter);
 app.use("/shelfs",shelfrouter)
 app.use("/subshelf",subshelfrouter);
+app.use("/boxes",boxrouter);
 
 const server = http.createServer(app);
 
