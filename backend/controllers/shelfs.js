@@ -4,6 +4,10 @@ const { logStockMovement } = require("../models/StockMovement");
 const { STORAGE_LIMITS, DEFAULT_UNIT } = require("../constants/storage");
 const { deleteImageByUrl } = require("../utils/cloudinaryImage");
 const {
+  notifyProductAdded,
+  notifyProductSold,
+} = require("../models/Notification");
+const {
   validateStoreAccess,
   toOptionalNumber,
   cleanOptionalText,
@@ -316,7 +320,7 @@ const addProductToShelf = async (req, res) => {
     } catch (err) {
       console.error("Log stock movement error:", err);
     }
-
+    await notifyProductAdded(req.params, product);
     return res.status(201).json({
       success: true,
       message: "Product added to shelf successfully",
@@ -453,7 +457,7 @@ const sellProductFromShelf = async (req, res) => {
         sellingPrice: toOptionalNumber(sellingPrice),
       })
     );
-
+    await notifyProductSold(req.params, result);
     return res.status(200).json({
       success: true,
       message: result.deleted

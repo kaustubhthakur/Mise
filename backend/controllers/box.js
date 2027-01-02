@@ -327,7 +327,7 @@ const addProduct = async (req, res) => {
     } catch (err) {
       console.error("Log stock movement error:", err);
     }
-
+    await notifyProductAdded(req.params, product);
     return res.status(201).json({
       success: true,
       message: "Product added to box successfully",
@@ -446,7 +446,7 @@ const sellProduct = async (req, res) => {
         toOptionalNumber(sellingPrice)
       )
     );
-
+    await notifyProductSold(req.params, result);
     return res.status(200).json({
       success: true,
       message: result.deleted
