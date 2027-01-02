@@ -6,33 +6,19 @@ const {
   updateWarehouse,
   deleteWarehouse,
   getWarehouseOptions,
-} = require("../controllers/warehouse.js");
-const { upload } = require("../middleware/uploads");
+} = require("../controllers/warehouse.controller.js");
+const uploadImage = require("../middlewares/uploadImage");
 
 const router = express.Router();
 
-const uploadImage = (req, res, next) => {
-  upload.single("image")(req, res, (err) => {
-    if (!err) {
-      return next();
-    }
-
-    if (err.code === "LIMIT_FILE_SIZE") {
-      return res.status(413).json({ error: "Image cannot be larger than 5 MB" });
-    }
-
-    return res.status(400).json({ error: err.message });
-  });
-};
-
 router.get("/options", getWarehouseOptions);
 
-router.post("/", uploadImage, createWarehouse);
+router.post("/", uploadImage("image"), createWarehouse);
 router.get("/:storeId", getWarehouses);
 router.get("/:storeId/:warehouseId", getWarehouse);
 router.patch(
   "/:storeId/:warehouseId",
-  uploadImage,
+  uploadImage("image"),
   updateWarehouse
 );
 router.delete("/:storeId/:warehouseId", deleteWarehouse);
