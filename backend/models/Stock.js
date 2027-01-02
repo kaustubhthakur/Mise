@@ -40,8 +40,6 @@ const parseCapacity = (capacity) => {
 
 exports.parseCapacity = parseCapacity;
 
-// Capacity and unit for a new location inside a parent. Without a capacity it
-// gets an equal share: a 1000 kg shelf with 10 sub-shelves gives 100 kg each.
 exports.getChildCapacity = ({
   capacity,
   unit,
@@ -52,7 +50,7 @@ exports.getChildCapacity = ({
   const childUnit = unit || parentUnit;
 
   if (!isMissing(capacity)) {
-    getKind(childUnit); // throws if the unit is not supported
+    getKind(childUnit);
 
     return { capacity: parseCapacity(capacity), unit: childUnit };
   }
@@ -70,7 +68,6 @@ exports.getChildCapacity = ({
   };
 };
 
-// Fields to save when a location gets a new capacity
 exports.changeCapacity = (data, capacity, label) => {
   const newCapacity = parseCapacity(capacity);
   const productQuantity = Number(data.productQuantity) || 0;
@@ -87,7 +84,6 @@ exports.changeCapacity = (data, capacity, label) => {
   };
 };
 
-// Fields to save when stock is added (positive) or taken out (negative)
 const changeQuantity = (data, quantity, unit, { label, defaultCapacity }) => {
   const locationUnit = data.unit || DEFAULT_UNIT;
 
@@ -132,7 +128,6 @@ const changeQuantity = (data, quantity, unit, { label, defaultCapacity }) => {
 
 exports.changeQuantity = changeQuantity;
 
-// Fields to save on a parent when a location inside it is deleted
 exports.removeContents = (parentData, childData, options) => {
   const contents = [
     [childData.unit || DEFAULT_UNIT, Number(childData.productQuantity) || 0],
@@ -174,9 +169,6 @@ exports.parseOptionalPrice = (price, label) => {
   return isMissing(price) ? null : parsePrice(price, label);
 };
 
-// Buying price of one unit, from either
-//   totalCost  what was paid for the whole quantity (500 for 10 kg)
-//   price      the cost of one unit (50 per kg)
 exports.getUnitCost = ({ totalCost, price, quantity }) => {
   if (isMissing(totalCost)) {
     return parsePrice(price, "Price");

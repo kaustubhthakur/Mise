@@ -106,7 +106,6 @@ const getProductsRef = (
   ).collection("products");
 };
 
-// Without a capacity, the box gets an equal share of its sub-shelf.
 exports.createBox = async ({
   storeId,
   warehouseId,

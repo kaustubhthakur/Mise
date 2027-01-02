@@ -54,7 +54,6 @@ const summarizeItems = (items) => {
   };
 };
 
-// Sales saved before the totals existed get them worked out here
 function serializeSale(sale) {
   const items = sale.items || [];
 
@@ -93,7 +92,6 @@ const buildItem = (item, soldAt) => {
     boxName: item.boxName || null,
     level: item.level || null,
 
-    // Prices are for one unit, for example per kg
     unit,
     currency: item.currency || null,
     costPrice,
@@ -102,7 +100,6 @@ const buildItem = (item, soldAt) => {
 
     quantity,
     subtotal: roundMoney(price * quantity),
-    // null when the cost is unknown, so it is not counted as pure profit
     profit:
       costPrice !== null ? roundMoney((price - costPrice) * quantity) : null,
 
@@ -131,8 +128,7 @@ const buildSale = ({ id, storeId, items, soldBy, soldAt }) => {
   };
 };
 
-// Used by Shelf, SubShelf and Box. Pass the transaction that lowers the stock,
-// so the stock and the sale are always saved together.
+
 exports.recordSale = (
   transaction,
   { storeId, sellingPrice, costPrice, soldBy, soldAt, ...item }
@@ -172,7 +168,6 @@ exports.recordSale = (
   return sale;
 };
 
-// Saves a sale with one or more items. It does not lower any stock.
 exports.createSale = async ({ storeId, items, soldBy, soldAt }) => {
   const saleRef = getSalesRef(storeId).doc();
 
