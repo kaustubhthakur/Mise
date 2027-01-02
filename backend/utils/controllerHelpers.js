@@ -17,7 +17,7 @@ const validateStoreAccess = async (userId, storeId) => {
 };
 
 const isEmpty = (value) =>
-  value === undefined || value === null || value === "";
+  value === undefined || value === null || String(value).trim() === "";
 
 const toOptionalNumber = (value) =>
   isEmpty(value) ? undefined : Number(value);
@@ -95,6 +95,18 @@ const validateUnit = (unit) =>
 const validateSku = (sku) =>
   typeof sku === "number" ? null : validateOptionalText(sku, "SKU");
 
+const validateCost = (totalCost, price) => {
+  if (isEmpty(totalCost)) {
+    return validatePrice(price, "Price");
+  }
+
+  if (!isEmpty(price)) {
+    return "Send either totalCost or price, not both";
+  }
+
+  return validatePrice(totalCost, "Total cost");
+};
+
 const validateProductStock = ({
   sku,
   quantity,
@@ -112,10 +124,7 @@ const validateProductStock = ({
   validateOptionalText(logo, "Logo") ||
   validatePositiveNumber(quantity, "Quantity") ||
   validateUnit(unit) ||
-  (isEmpty(totalCost)
-    ? validatePrice(price, "Price")
-    : validatePrice(totalCost, "Total cost") ||
-      validateOptionalPrice(price, "Price")) ||
+  validateCost(totalCost, price) ||
   validateOptionalPrice(sellingPrice, "Selling price");
 
 const validateSale = ({ quantity, sellingPrice }) =>
@@ -167,12 +176,20 @@ const uploadImage = async (folder, file) => {
   }
 };
 
+const getModelErrorStatus = (message) => {
+  if (/not found/i.test(message)) {
+    return 404;
+  }
+
+  return /must be|is required/i.test(message) ? 400 : 409;
+};
+
 const runModelAction = async (action) => {
   try {
     return await action();
   } catch (err) {
     if (err.constructor === Error && err.code === undefined) {
-      err.status = /not found/i.test(err.message) ? 404 : 409;
+      err.status = getModelErrorStatus(err.message);
     }
 
     throw err;
