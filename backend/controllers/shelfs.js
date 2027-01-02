@@ -1,36 +1,31 @@
 const Shelf = require("../models/Shelf");
-const Store = require("../models/Store");
 const Warehouse = require("../models/Warehouse");
 const { logStockMovement } = require("../models/StockMovement");
+const { STORAGE_LIMITS, DEFAULT_UNIT } = require("../constants/storage");
+const { deleteImageByUrl } = require("../utils/cloudinaryImage");
 const {
-  STORAGE_LIMITS,
-  SHELF_TEXT_LIMITS,
-  DEFAULT_UNIT,
-  UNITS,
-} = require("../constants/storage");
-const {
-  uploadImageFile,
-  deleteImageByUrl,
-} = require("../utils/cloudinaryImage");
+  validateStoreAccess,
+  toOptionalNumber,
+  cleanOptionalText,
+  validateName,
+  validateOptionalText,
+  validateDescription,
+  validateImageField,
+  validateCapacity,
+  validatePrice,
+  validateUnit,
+  validateProductStock,
+  validateSale,
+  cleanProductStock,
+  getUnitOptions,
+  getProductFolder,
+  uploadImage,
+  runModelAction,
+  sendError,
+} = require("../utils/controllerHelpers");
 
 const getShelfFolder = ({ storeId, warehouseId }) =>
   `stores/${storeId}/warehouses/${warehouseId}/shelves`;
-
-const getProductFolder = ({ storeId }) => `stores/${storeId}/products`;
-
-const validateStoreAccess = async (userId, storeId) => {
-  const store = await Store.getStoreById(storeId, userId);
-
-  if (!store) {
-    return {
-      valid: false,
-      status: 403,
-      error: "You do not have access to this store",
-    };
-  }
-
-  return { valid: true, store };
-};
 
 const validateShelfAccess = async (
   userId,
@@ -51,79 +46,6 @@ const validateShelfAccess = async (
   return { valid: true, shelf };
 };
 
-const isEmpty = (value) =>
-  value === undefined || value === null || value === "";
-
-const toOptionalNumber = (value) =>
-  isEmpty(value) ? undefined : Number(value);
-
-const cleanOptionalText = (value) =>
-  value === undefined ? undefined : value?.trim() || null;
-
-const validateName = (name) => {
-  if (typeof name !== "string" || !name.trim()) {
-    return "Shelf name is required";
-  }
-
-  if (name.trim().length > SHELF_TEXT_LIMITS.name) {
-    return `Shelf name cannot exceed ${SHELF_TEXT_LIMITS.name} characters`;
-  }
-
-  return null;
-};
-
-const validateOptionalText = (value, field, maxLength) => {
-  if (value === undefined || value === null) {
-    return null;
-  }
-
-  if (typeof value !== "string") {
-    return `${field} must be a string`;
-  }
-
-  if (maxLength && value.length > maxLength) {
-    return `${field} cannot exceed ${maxLength} characters`;
-  }
-
-  return null;
-};
-
-const validateDescription = (description) =>
-  validateOptionalText(
-    description,
-    "Description",
-    SHELF_TEXT_LIMITS.description
-  );
-
-const validateShelfImage = (image) =>
-  image ? "Image must be uploaded as a file" : null;
-
-const validatePositiveNumber = (value, field) => {
-  const number = Number(value);
-
-  if (isEmpty(value) || !Number.isFinite(number) || number <= 0) {
-    return `${field} must be a number greater than 0`;
-  }
-
-  return null;
-};
-
-const validatePrice = (value, field) => {
-  const number = Number(value);
-
-  if (isEmpty(value) || !Number.isFinite(number) || number < 0) {
-    return `${field} must be a valid non-negative number`;
-  }
-
-  return null;
-};
-
-const validateOptionalPrice = (value, field) =>
-  isEmpty(value) ? null : validatePrice(value, field);
-
-const validateUnit = (unit) =>
-  isEmpty(unit) || Object.hasOwn(UNITS, unit) ? null : "Invalid unit";
-
 const validateProductId = (productId) => {
   const id = String(productId ?? "").trim();
 
@@ -136,40 +58,6 @@ const validateProductId = (productId) => {
   }
 
   return null;
-};
-
-const uploadImage = async (folder, file) => {
-  try {
-    return await uploadImageFile(folder, file);
-  } catch (err) {
-    if (err?.http_code === 400) {
-      throw Object.assign(new Error("Invalid image file"), { status: 400 });
-    }
-
-    throw err;
-  }
-};
-
-const runModelAction = async (action) => {
-  try {
-    return await action();
-  } catch (err) {
-    if (err.constructor === Error && err.code === undefined) {
-      err.status = /not found/i.test(err.message) ? 404 : 409;
-    }
-
-    throw err;
-  }
-};
-
-const sendError = (res, err, action) => {
-  if (err?.status) {
-    return res.status(err.status).json({ error: err.message });
-  }
-
-  console.error(`Failed to ${action}:`, err);
-
-  return res.status(500).json({ error: `Failed to ${action}` });
 };
 
 const createShelf = async (req, res) => {
@@ -187,12 +75,10 @@ const createShelf = async (req, res) => {
     }
 
     const validationError =
-      validateName(name) ||
+      validateName(name, "Shelf name") ||
       validateDescription(description) ||
-      validateShelfImage(image) ||
-      (isEmpty(capacity)
-        ? null
-        : validatePositiveNumber(capacity, "Capacity")) ||
+      validateImageField(image) ||
+      validateCapacity(capacity) ||
       validateUnit(unit);
 
     if (validationError) {
@@ -289,10 +175,10 @@ const updateShelf = async (req, res) => {
     }
 
     const validationError =
-      (name === undefined ? null : validateName(name)) ||
+      (name === undefined ? null : validateName(name, "Shelf name")) ||
       validateDescription(description) ||
-      validateShelfImage(image) ||
-      (isEmpty(capacity) ? null : validatePositiveNumber(capacity, "Capacity"));
+      validateImageField(image) ||
+      validateCapacity(capacity);
 
     if (validationError) {
       return res.status(400).json({ error: validationError });
@@ -368,11 +254,7 @@ const getShelfOptions = (req, res) => {
     maxSubShelves: STORAGE_LIMITS.maxSubShelvesPerShelf,
     maxProducts: STORAGE_LIMITS.maxProductsPerShelf,
     defaultUnit: DEFAULT_UNIT,
-    units: Object.entries(UNITS).map(([value, { label, kind }]) => ({
-      value,
-      label,
-      kind,
-    })),
+    units: getUnitOptions(),
   });
 };
 
@@ -381,34 +263,13 @@ const addProductToShelf = async (req, res) => {
 
   try {
     const { storeId, warehouseId, shelfId } = req.params;
-    const {
-      productId,
-      name,
-      sku,
-      quantity,
-      unit,
-      totalCost,
-      price,
-      sellingPrice,
-      currency,
-      image,
-      logo,
-    } = req.body ?? {};
+    const body = req.body ?? {};
+    const { productId, name } = body;
 
     const validationError =
       validateProductId(productId) ||
       validateOptionalText(name, "Product name") ||
-      validateOptionalText(sku, "SKU") ||
-      validateOptionalText(currency, "Currency") ||
-      validateOptionalText(image, "Image") ||
-      validateOptionalText(logo, "Logo") ||
-      validatePositiveNumber(quantity, "Quantity") ||
-      validateUnit(unit) ||
-      (isEmpty(totalCost)
-        ? validatePrice(price, "Price")
-        : validatePrice(totalCost, "Total cost") ||
-          validateOptionalPrice(price, "Price")) ||
-      validateOptionalPrice(sellingPrice, "Selling price");
+      validateProductStock(body);
 
     if (validationError) {
       return res.status(400).json({ error: validationError });
@@ -431,14 +292,7 @@ const addProductToShelf = async (req, res) => {
         shelfId,
         productId: String(productId).trim(),
         name: name?.trim() || undefined,
-        sku: sku?.trim() || undefined,
-        quantity: Number(quantity),
-        unit: unit || undefined,
-        totalCost: toOptionalNumber(totalCost),
-        price: toOptionalNumber(price),
-        sellingPrice: toOptionalNumber(sellingPrice),
-        currency: currency?.trim() || undefined,
-        image: uploadedImage || image?.trim() || logo?.trim() || undefined,
+        ...cleanProductStock(body, uploadedImage),
       })
     );
 
@@ -455,7 +309,7 @@ const addProductToShelf = async (req, res) => {
         productName: product.name || product.productId,
         sku: product.sku,
         price: product.price,
-        quantity: Number(quantity),
+        quantity: Number(body.quantity),
         unit: product.unit,
         now: product.updatedAt,
       });
@@ -577,9 +431,7 @@ const sellProductFromShelf = async (req, res) => {
     const { storeId, warehouseId, shelfId, productId } = req.params;
     const { quantity, sellingPrice } = req.body ?? {};
 
-    const validationError =
-      validatePositiveNumber(quantity, "Quantity") ||
-      validateOptionalPrice(sellingPrice, "Selling price");
+    const validationError = validateSale({ quantity, sellingPrice });
 
     if (validationError) {
       return res.status(400).json({ error: validationError });
