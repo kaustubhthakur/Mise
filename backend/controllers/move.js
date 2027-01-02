@@ -1,4 +1,5 @@
 const Move = require("../models/Move");
+const { notifyMoved } = require("../models/Notification");
 const {
   validateStoreAccess,
   runModelAction,
@@ -43,7 +44,7 @@ const createMoveHandler =
       }
 
       const moved = await runModelAction(() => move(storeId, from, to));
-
+      await notifyMoved(storeId, from, to);
       return res.status(200).json({
         success: true,
         message: `${label} moved successfully`,
