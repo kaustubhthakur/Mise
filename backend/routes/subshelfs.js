@@ -10,7 +10,7 @@ const {
   getSubShelfProducts,
   updateSellingPrice,
   sellProduct,
-} = require("../controllers/subShelfs.js");
+} = require("../controllers/subShelf.js");
 const authMiddleware = require("../middlewares/auth");
 const uploadImage = require("../middlewares/uploadImage");
 

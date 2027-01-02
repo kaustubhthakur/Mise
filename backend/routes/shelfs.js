@@ -11,7 +11,7 @@ const {
   getShelfProduct,
   updateSellingPrice,
   sellProductFromShelf,
-} = require("../controllers/shelfs.js");
+} = require("../controllers/shelf.js");
 const authMiddleware = require("../middlewares/auth");
 const uploadImage = require("../middlewares/uploadImage");
 
