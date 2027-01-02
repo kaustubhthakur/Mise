@@ -1,26 +1,29 @@
 const express = require("express");
 const {
-  createWarehouse,
-  getWarehouses,
-  getWarehouse,
-  updateWarehouse,
-  deleteWarehouse,
-  getWarehouseOptions,
-} = require("../controllers/warehouse.js");
+  createStore,
+  getMyStores,
+  getStore,
+  updateStore,
+  uploadStoreLogo,
+  deleteStore,
+  getBusinessOptions,
+  getStoreStats,
+} = require("../controllers/store.js");
+const authMiddleware = require("../middlewares/auth");
 const uploadImage = require("../middlewares/uploadImage");
 
 const router = express.Router();
 
-router.get("/options", getWarehouseOptions);
+router.use(authMiddleware);
 
-router.post("/", uploadImage("image"), createWarehouse);
-router.get("/:storeId", getWarehouses);
-router.get("/:storeId/:warehouseId", getWarehouse);
-router.patch(
-  "/:storeId/:warehouseId",
-  uploadImage("image"),
-  updateWarehouse
-);
-router.delete("/:storeId/:warehouseId", deleteWarehouse);
+router.get("/options", getBusinessOptions);
+
+router.post("/", createStore);
+router.get("/", getMyStores);
+router.get("/:storeId", getStore);
+router.get("/:storeId/stats", getStoreStats);
+router.patch("/:storeId", updateStore);
+router.post("/:storeId/logo", uploadImage("logo"), uploadStoreLogo);
+router.delete("/:storeId", deleteStore);
 
 module.exports = router;
